@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🤖 Amazon Bedrock 채팅</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .chat-container {
+            width: 90%;
+            max-width: 800px;
+            height: 90vh;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .chat-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-title {
+            font-size: 1.2em;
+            font-weight: 600;
+        }
+
+        .model-selector {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .model-selector label {
+            font-size: 0.9em;
+            font-weight: 500;
+        }
+
+        .model-select {
+            padding: 8px 12px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(255,255,255,0.9);
+            color: #333;
+            font-size: 0.9em;
+            cursor: pointer;
+            min-width: 200px;
+        }
+
+        .model-select:focus {
+            outline: none;
+            background: white;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            background: #f8f9fa;
+        }
+
+        .message {
+            margin-bottom: 15px;
+            display: flex;
+            align-items: flex-start;
+        }
+
+        .message.user {
+            justify-content: flex-end;
+        }
+
+        .message.ai {
+            justify-content: flex-start;
+        }
+
+        .message-content {
+            max-width: 70%;
+            padding: 12px 16px;
+            border-radius: 18px;
+            word-wrap: break-word;
+            line-height: 1.4;
+            white-space: pre-wrap;
+        }
+
+        .message.user .message-content {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.ai .message-content {
+            background: white;
+            color: #333;
+            border: 1px solid #e1e5e9;
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .message-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            margin: 0 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            flex-shrink: 0;
+        }
+
+        .message.user .message-avatar {
+            background: #667eea;
+            color: white;
+            order: 1;
+        }
+
+        .message.ai .message-avatar {
+            background: #f1f3f4;
+            color: #333;
+        }
+
+        .model-info {
+            font-size: 0.8em;
+            color: #666;
+            margin-bottom: 5px;
+            font-style: italic;
+        }
+
+        .response-time {
+            font-size: 0.75em;
+            color: #888;
+            margin-top: 5px;
+            font-style: italic;
+            opacity: 0.8;
+        }
+
+        .response-time.fast {
+            color: #28a745;
+        }
+
+        .response-time.medium {
+            color: #ffc107;
+        }
+
+        .response-time.slow {
+            color: #dc3545;
+        }
+
+        .chat-input-container {
+            padding: 20px;
+            background: white;
+            border-top: 1px solid #e1e5e9;
+        }
+
+        .chat-input-form {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+        }
+
+        .input-wrapper {
+            flex: 1;
+            position: relative;
+        }
+
+        .chat-input {
+            width: 100%;
+            padding: 12px 50px 12px 16px;
+            border: 2px solid #e1e5e9;
+            border-radius: 25px;
+            font-size: 16px;
+            resize: none;
+            min-height: 50px;
+            max-height: 120px;
+            outline: none;
+            transition: border-color 0.3s ease;
+        }
+
+        .chat-input:focus {
+            border-color: #667eea;
+        }
+
+        .voice-button {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 36px;
+            height: 36px;
+            border: none;
+            border-radius: 50%;
+            background: #f1f3f4;
+            color: #666;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .voice-button:hover {
+            background: #e8eaed;
+            transform: translateY(-50%) scale(1.1);
+        }
+
+        .voice-button.recording {
+            background: #ff4444;
+            color: white;
+            animation: pulse 1.5s infinite;
+        }
+
+        .voice-button.processing {
+            background: #ffa500;
+            color: white;
+        }
+
+        @keyframes pulse {
+            0% { transform: translateY(-50%) scale(1); }
+            50% { transform: translateY(-50%) scale(1.1); }
+            100% { transform: translateY(-50%) scale(1); }
+        }
+
+        .send-button {
+            width: 50px;
+            height: 50px;
+            border: none;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-size: 20px;
+            cursor: pointer;
+            transition: transform 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .send-button:hover {
+            transform: scale(1.05);
+        }
+
+        .send-button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .typing-indicator {
+            display: none;
+            padding: 12px 16px;
+            background: white;
+            border: 1px solid #e1e5e9;
+            border-radius: 18px;
+            border-bottom-left-radius: 4px;
+            max-width: 70%;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .typing-dots {
+            display: flex;
+            gap: 4px;
+        }
+
+        .typing-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #667eea;
+            animation: typing 1.4s infinite ease-in-out;
+        }
+
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+
+        @keyframes typing {
+            0%, 80%, 100% { transform: scale(0.8); opacity: 0.5; }
+            40% { transform: scale(1); opacity: 1; }
+        }
+
+        .error-message {
+            background: #fee;
+            color: #c33;
+            padding: 10px;
+            border-radius: 8px;
+            margin: 10px 0;
+            border: 1px solid #fcc;
+        }
+
+        .voice-status {
+            position: absolute;
+            top: -30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 12px;
+            white-space: nowrap;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .voice-status.show {
+            opacity: 1;
+        }
+
+        .loading-models {
+            color: #666;
+            font-style: italic;
+        }
+
+        /* 스크롤바 스타일링 */
+        .chat-messages::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .chat-messages::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 3px;
+        }
+
+        .chat-messages::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 3px;
+        }
+
+        .chat-messages::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8;
+        }
+
+        /* 반응형 디자인 */
+        @media (max-width: 768px) {
+            .chat-container {
+                width: 100%;
+                height: 100vh;
+                border-radius: 0;
+            }
+            
+            .message-content {
+                max-width: 85%;
+            }
+
+            .chat-header {
+                flex-direction: column;
+                gap: 10px;
+                align-items: stretch;
+            }
+
+            .model-selector {
+                justify-content: center;
+            }
+
+            .model-select {
+                min-width: auto;
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="chat-header">
+            <div class="header-title">🤖 Amazon Bedrock 채팅</div>
+            <div class="model-selector">
+                <label for="modelSelect">모델:</label>
+                <select class="model-select" id="modelSelect">
+                    <option value="" class="loading-models">모델 로딩 중...</option>
+                </select>
+            </div>
+        </div>
+        
+        <div class="chat-messages" id="chatMessages">
+            <div class="message ai">
+                <div class="message-avatar">🤖</div>
+                <div class="message-content">
+                    안녕하세요! Amazon Bedrock입니다. 원하는 모델을 선택하고 채팅을 시작해보세요!<br>
+                    💬 텍스트 입력 또는 🎤 음성 입력을 사용할 수 있습니다.
+                </div>
+            </div>
+        </div>
+        
+        <div class="chat-input-container">
+            <form class="chat-input-form" id="chatForm">
+                <div class="input-wrapper">
+                    <textarea 
+                        class="chat-input" 
+                        id="messageInput" 
+                        placeholder="메시지를 입력하거나 🎤 버튼을 눌러 음성으로 말하세요..." 
+                        rows="1"
+                    ></textarea>
+                    <button type="button" class="voice-button" id="voiceButton" title="음성 입력">
+                        🎤
+                    </button>
+                    <div class="voice-status" id="voiceStatus"></div>
+                </div>
+                <button type="submit" class="send-button" id="sendButton">
+                    ➤
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        class ChatApp {
+            constructor() {
+                this.chatMessages = document.getElementById('chatMessages');
+                this.messageInput = document.getElementById('messageInput');
+                this.sendButton = document.getElementById('sendButton');
+                this.chatForm = document.getElementById('chatForm');
+                this.modelSelect = document.getElementById('modelSelect');
+                this.voiceButton = document.getElementById('voiceButton');
+                this.voiceStatus = document.getElementById('voiceStatus');
+                
+                this.currentAiMessage = null;
+                this.isProcessing = false;
+                this.models = [];
+                this.selectedModel = null;
+                
+                // 응답 시간 측정 관련
+                this.requestStartTime = null;
+                this.currentResponseTimeElement = null;
+                
+                // 음성 인식 관련
+                this.recognition = null;
+                this.isRecording = false;
+                this.initSpeechRecognition();
+                
+                this.initializeEventListeners();
+                this.autoResizeTextarea();
+                this.loadModels();
+            }
+            
+            initSpeechRecognition() {
+                // Web Speech API 지원 확인
+                if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+                    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                    this.recognition = new SpeechRecognition();
+                    
+                    // 음성 인식 설정
+                    this.recognition.continuous = false;    // 한 번에 하나의 발화만 인식
+                    this.recognition.interimResults = true; // 중간 결과 표시
+                    this.recognition.lang = 'ko-KR';       // 한국어 설정
+                    this.recognition.maxAlternatives = 1;   // 최고 후보만 반환
+                    
+                    // 음성 인식 이벤트 리스너
+                    this.recognition.onstart = () => {
+                        this.isRecording = true;
+                        this.voiceButton.classList.add('recording');
+                        this.sendButton.disabled = true; // 음성 인식 중 전송 버튼 비활성화
+                        this.messageInput.placeholder = '🎤 음성을 인식하고 있습니다...';
+                        this.showVoiceStatus('🎤 음성을 듣고 있습니다... (말씀을 마치시면 자동 전송됩니다)');
+                    };
+                    
+                    this.recognition.onresult = (event) => {
+                        let transcript = '';
+                        let isFinal = false;
+                        
+                        for (let i = event.resultIndex; i < event.results.length; i++) {
+                            transcript += event.results[i][0].transcript;
+                            if (event.results[i].isFinal) {
+                                isFinal = true;
+                            }
+                        }
+                        
+                        // 실시간으로 텍스트 업데이트
+                        this.messageInput.value = transcript;
+                        this.autoResizeTextarea();
+                        
+                        if (isFinal) {
+                            this.showVoiceStatus('✅ 음성 인식 완료 - 전송 중...');
+                            // 음성 인식이 완료되면 자동으로 메시지 전송
+                            setTimeout(() => {
+                                if (transcript.trim()) {
+                                    this.sendMessage();
+                                } else {
+                                    this.showVoiceStatus('❌ 인식된 텍스트가 없습니다.');
+                                    setTimeout(() => this.hideVoiceStatus(), 2000);
+                                }
+                            }, 500); // 0.5초 후 자동 전송
+                        }
+                    };
+                    
+                    this.recognition.onend = () => {
+                        this.isRecording = false;
+                        this.voiceButton.classList.remove('recording', 'processing');
+                        this.sendButton.disabled = false; // 전송 버튼 다시 활성화
+                        this.messageInput.placeholder = '메시지를 입력하거나 🎤 버튼을 눌러 음성으로 말하세요...';
+                        // 자동 전송이 아닌 경우에만 상태 숨김
+                        if (!this.messageInput.value.trim()) {
+                            this.hideVoiceStatus();
+                        }
+                    };
+                    
+                    this.recognition.onerror = (event) => {
+                        this.isRecording = false;
+                        this.voiceButton.classList.remove('recording', 'processing');
+                        this.sendButton.disabled = false; // 전송 버튼 다시 활성화
+                        this.messageInput.placeholder = '메시지를 입력하거나 🎤 버튼을 눌러 음성으로 말하세요...';
+                        
+                        let errorMessage = '음성 인식 오류가 발생했습니다.';
+                        switch(event.error) {
+                            case 'no-speech':
+                                errorMessage = '음성이 감지되지 않았습니다. 다시 시도해주세요.';
+                                break;
+                            case 'audio-capture':
+                                errorMessage = '마이크에 접근할 수 없습니다. 권한을 확인해주세요.';
+                                break;
+                            case 'not-allowed':
+                                errorMessage = '마이크 권한이 거부되었습니다. 브라우저 설정에서 마이크 권한을 허용해주세요.';
+                                break;
+                            case 'network':
+                                errorMessage = '네트워크 오류로 음성 인식에 실패했습니다.';
+                                break;
+                        }
+                        
+                        this.showVoiceStatus('❌ ' + errorMessage);
+                        setTimeout(() => this.hideVoiceStatus(), 3000);
+                    };
+                } else {
+                    // Web Speech API를 지원하지 않는 브라우저
+                    this.voiceButton.style.display = 'none';
+                    console.warn('이 브라우저는 음성 인식을 지원하지 않습니다.');
+                }
+            }
+            
+            showVoiceStatus(message) {
+                this.voiceStatus.textContent = message;
+                this.voiceStatus.classList.add('show');
+            }
+            
+            hideVoiceStatus() {
+                this.voiceStatus.classList.remove('show');
+            }
+            
+            toggleVoiceRecording() {
+                if (!this.recognition) {
+                    this.showError('이 브라우저는 음성 인식을 지원하지 않습니다.');
+                    return;
+                }
+                
+                if (this.isRecording) {
+                    // 녹음 중지
+                    this.recognition.stop();
+                } else {
+                    // 녹음 시작
+                    try {
+                        this.voiceButton.classList.add('processing');
+                        this.showVoiceStatus('🎤 마이크 권한을 요청하고 있습니다...');
+                        this.recognition.start();
+                    } catch (error) {
+                        this.voiceButton.classList.remove('processing');
+                        this.showVoiceStatus('❌ 음성 인식을 시작할 수 없습니다.');
+                        setTimeout(() => this.hideVoiceStatus(), 2000);
+                    }
+                }
+            }
+            
+            async loadModels() {
+                try {
+                    const response = await fetch('/models');
+                    const data = await response.json();
+                    
+                    if (data.models) {
+                        this.models = data.models;
+                        this.populateModelSelect();
+                    } else {
+                        throw new Error('모델 목록을 불러올 수 없습니다.');
+                    }
+                } catch (error) {
+                    console.error('모델 로딩 오류:', error);
+                    this.modelSelect.innerHTML = '<option value="">모델 로딩 실패</option>';
+                    this.showError('모델 목록을 불러오는데 실패했습니다.');
+                }
+            }
+            
+            populateModelSelect() {
+                this.modelSelect.innerHTML = '';
+                
+                // 제공업체별로 그룹화
+                const groupedModels = {};
+                this.models.forEach(model => {
+                    if (!groupedModels[model.provider]) {
+                        groupedModels[model.provider] = [];
+                    }
+                    groupedModels[model.provider].push(model);
+                });
+                
+                // 옵션 추가
+                Object.keys(groupedModels).sort().forEach(provider => {
+                    const optgroup = document.createElement('optgroup');
+                    optgroup.label = provider;
+                    
+                    groupedModels[provider].forEach(model => {
+                        const option = document.createElement('option');
+                        option.value = model.id;
+                        option.textContent = model.name;
+                        optgroup.appendChild(option);
+                    });
+                    
+                    this.modelSelect.appendChild(optgroup);
+                });
+                
+                // 기본 모델 선택 (Nova Pro)
+                const defaultModel = this.models.find(m => m.id.includes('nova-pro'));
+                if (defaultModel) {
+                    this.modelSelect.value = defaultModel.id;
+                    this.selectedModel = defaultModel;
+                }
+            }
+            
+            initializeEventListeners() {
+                // 폼 제출 이벤트
+                this.chatForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    this.sendMessage();
+                });
+                
+                // 음성 버튼 클릭 이벤트
+                this.voiceButton.addEventListener('click', () => {
+                    this.toggleVoiceRecording();
+                });
+                
+                // 모델 선택 이벤트
+                this.modelSelect.addEventListener('change', (e) => {
+                    const selectedModelId = e.target.value;
+                    this.selectedModel = this.models.find(m => m.id === selectedModelId);
+                });
+                
+                // Enter 키로 전송 (Shift+Enter는 줄바꿈)
+                this.messageInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        this.sendMessage();
+                    }
+                });
+                
+                // 텍스트 영역 자동 크기 조절
+                this.messageInput.addEventListener('input', () => {
+                    this.autoResizeTextarea();
+                });
+            }
+            
+            autoResizeTextarea() {
+                this.messageInput.style.height = 'auto';
+                this.messageInput.style.height = Math.min(this.messageInput.scrollHeight, 120) + 'px';
+            }
+            
+            async sendMessage() {
+                const message = this.messageInput.value.trim();
+                if (!message || this.isProcessing || this.isRecording) return; // 음성 인식 중에는 전송 방지
+                
+                if (!this.selectedModel) {
+                    this.showError('모델을 선택해주세요.');
+                    return;
+                }
+                
+                // 사용자 메시지 추가
+                this.addMessage(message, 'user');
+                
+                // 입력 필드 초기화
+                this.messageInput.value = '';
+                this.autoResizeTextarea();
+                
+                // 처리 상태 설정
+                this.isProcessing = true;
+                this.sendButton.disabled = true;
+                this.voiceButton.disabled = true;
+                
+                // 타이핑 인디케이터 표시
+                this.showTypingIndicator();
+                
+                try {
+                    // AI 응답 메시지 컨테이너 생성
+                    this.currentAiMessage = this.createAiMessage();
+                    
+                    // Server-Sent Events로 스트리밍 응답 받기
+                    await this.streamResponse(message);
+                    
+                } catch (error) {
+                    console.error('Error:', error);
+                    this.showError('응답을 받는 중 오류가 발생했습니다.');
+                } finally {
+                    this.hideTypingIndicator();
+                    this.hideVoiceStatus(); // 음성 상태 메시지도 숨김
+                    this.isProcessing = false;
+                    this.sendButton.disabled = false;
+                    this.voiceButton.disabled = false;
+                    this.currentAiMessage = null;
+                }
+            }
+            
+            async streamResponse(message) {
+                // 요청 시작 시간 기록
+                this.requestStartTime = Date.now();
+                
+                const response = await fetch('/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ 
+                        message: message,
+                        model_id: this.selectedModel.id
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n');
+                    
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            try {
+                                const data = JSON.parse(line.slice(6));
+                                
+                                if (data.type === 'model_info') {
+                                    // 실제 사용된 모델 ID를 콘솔에 로그
+                                    console.log('🔍 실제 사용된 모델 ID:', data.model_info);
+                                } else if (data.type === 'start_time') {
+                                    // 서버에서 전송한 시작 시간 (필요시 사용)
+                                    console.log('⏱️ 서버 시작 시간:', data.start_time);
+                                } else if (data.type === 'chunk' && data.chunk) {
+                                    this.appendToAiMessage(data.chunk);
+                                } else if (data.type === 'done') {
+                                    // 응답 완료 시 시간 계산 및 표시
+                                    const responseTime = Date.now() - this.requestStartTime;
+                                    this.displayResponseTime(responseTime, data.response_time);
+                                    return;
+                                } else if (data.type === 'error') {
+                                    // 오류 발생 시에도 응답 시간 표시
+                                    if (data.response_time) {
+                                        this.displayResponseTime(data.response_time, data.response_time);
+                                    }
+                                    throw new Error(data.error);
+                                }
+                            } catch (e) {
+                                console.error('Error parsing SSE data:', e);
+                            }
+                        }
+                    }
+                }
+            }
+            
+            addMessage(content, sender) {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `message ${sender}`;
+                
+                const avatar = document.createElement('div');
+                avatar.className = 'message-avatar';
+                avatar.textContent = sender === 'user' ? '👤' : '🤖';
+                
+                const contentDiv = document.createElement('div');
+                contentDiv.className = 'message-content';
+                contentDiv.textContent = content;
+                
+                messageDiv.appendChild(avatar);
+                messageDiv.appendChild(contentDiv);
+                
+                this.chatMessages.appendChild(messageDiv);
+                this.scrollToBottom();
+            }
+            
+            createAiMessage() {
+                this.hideTypingIndicator();
+                
+                const messageDiv = document.createElement('div');
+                messageDiv.className = 'message ai';
+                
+                const avatar = document.createElement('div');
+                avatar.className = 'message-avatar';
+                avatar.textContent = '🤖';
+                
+                const contentWrapper = document.createElement('div');
+                
+                // 모델 정보 표시 (모델명 + 실제 ID)
+                const modelInfo = document.createElement('div');
+                modelInfo.className = 'model-info';
+                modelInfo.textContent = `${this.selectedModel.name} (${this.selectedModel.id})`;
+                
+                const contentDiv = document.createElement('div');
+                contentDiv.className = 'message-content';
+                contentDiv.textContent = '';
+                
+                // 응답 시간 표시 요소 추가
+                const responseTimeDiv = document.createElement('div');
+                responseTimeDiv.className = 'response-time';
+                responseTimeDiv.textContent = '⏱️ 응답 중...';
+                
+                contentWrapper.appendChild(modelInfo);
+                contentWrapper.appendChild(contentDiv);
+                contentWrapper.appendChild(responseTimeDiv);
+                
+                messageDiv.appendChild(avatar);
+                messageDiv.appendChild(contentWrapper);
+                
+                this.chatMessages.appendChild(messageDiv);
+                this.scrollToBottom();
+                
+                // 응답 시간 요소 참조 저장
+                this.currentResponseTimeElement = responseTimeDiv;
+                
+                return contentDiv;
+            }
+            
+            appendToAiMessage(chunk) {
+                if (this.currentAiMessage) {
+                    this.currentAiMessage.textContent += chunk;
+                    this.scrollToBottom();
+                }
+            }
+            
+            showTypingIndicator() {
+                const typingDiv = document.createElement('div');
+                typingDiv.className = 'message ai';
+                typingDiv.id = 'typingIndicator';
+                
+                const avatar = document.createElement('div');
+                avatar.className = 'message-avatar';
+                avatar.textContent = '🤖';
+                
+                const indicator = document.createElement('div');
+                indicator.className = 'typing-indicator';
+                indicator.style.display = 'block';
+                
+                const dots = document.createElement('div');
+                dots.className = 'typing-dots';
+                dots.innerHTML = '<div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>';
+                
+                indicator.appendChild(dots);
+                typingDiv.appendChild(avatar);
+                typingDiv.appendChild(indicator);
+                
+                this.chatMessages.appendChild(typingDiv);
+                this.scrollToBottom();
+            }
+            
+            hideTypingIndicator() {
+                const typingIndicator = document.getElementById('typingIndicator');
+                if (typingIndicator) {
+                    typingIndicator.remove();
+                }
+            }
+            
+            showError(message) {
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'error-message';
+                errorDiv.textContent = message;
+                
+                this.chatMessages.appendChild(errorDiv);
+                this.scrollToBottom();
+            }
+            
+            displayResponseTime(clientTime, serverTime) {
+                if (this.currentResponseTimeElement) {
+                    // 서버 시간을 우선 사용, 없으면 클라이언트 시간 사용
+                    const responseTime = serverTime || clientTime;
+                    const timeInSeconds = (responseTime / 1000).toFixed(2);
+                    
+                    // 응답 시간에 따른 색상 분류
+                    let timeClass = 'fast';
+                    if (responseTime > 5000) {
+                        timeClass = 'slow';
+                    } else if (responseTime > 2000) {
+                        timeClass = 'medium';
+                    }
+                    
+                    this.currentResponseTimeElement.className = `response-time ${timeClass}`;
+                    this.currentResponseTimeElement.textContent = `⏱️ 응답 시간: ${timeInSeconds}초 (${responseTime.toFixed(0)}ms)`;
+                    
+                    console.log(`⏱️ 응답 시간 - 클라이언트: ${clientTime}ms, 서버: ${serverTime}ms`);
+                }
+            }
+            
+            scrollToBottom() {
+                this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
+            }
+        }
+        
+        // 앱 초기화
+        document.addEventListener('DOMContentLoaded', () => {
+            new ChatApp();
+        });
+    </script>
+</body>
+</html>
