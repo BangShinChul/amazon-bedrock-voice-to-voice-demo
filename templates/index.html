@@ -327,6 +327,38 @@
             opacity: 1;
         }
 
+        .tts-controls {
+            display: flex;
+            gap: 5px;
+            margin-top: 5px;
+            align-items: center;
+        }
+
+        .tts-button {
+            background: none;
+            border: none;
+            font-size: 14px;
+            cursor: pointer;
+            padding: 2px 5px;
+            border-radius: 3px;
+            transition: background-color 0.2s ease;
+        }
+
+        .tts-button:hover {
+            background-color: rgba(0,0,0,0.1);
+        }
+
+        .tts-button.playing {
+            background-color: #667eea;
+            color: white;
+        }
+
+        .tts-status {
+            font-size: 11px;
+            color: #888;
+            font-style: italic;
+        }
+
         .loading-models {
             color: #666;
             font-style: italic;
@@ -443,6 +475,12 @@
                 this.requestStartTime = null;
                 this.currentResponseTimeElement = null;
                 
+                // TTS (Text-to-Speech) 관련
+                this.ttsEnabled = false;
+                this.currentUtterance = null;
+                this.isFromVoiceInput = false; // 음성 입력으로부터 온 요청인지 추적
+                this.initTTS();
+                
                 // 음성 인식 관련
                 this.recognition = null;
                 this.isRecording = false;
@@ -491,6 +529,8 @@
                         
                         if (isFinal) {
                             this.showVoiceStatus('✅ 음성 인식 완료 - 전송 중...');
+                            // 음성 입력으로부터 온 요청임을 표시
+                            this.isFromVoiceInput = true;
                             // 음성 인식이 완료되면 자동으로 메시지 전송
                             setTimeout(() => {
                                 if (transcript.trim()) {
@@ -709,6 +749,7 @@
                     this.sendButton.disabled = false;
                     this.voiceButton.disabled = false;
                     this.currentAiMessage = null;
+                    // 음성 입력 플래그는 streamResponse에서 리셋됨
                 }
             }
             
@@ -758,6 +799,20 @@
                                     // 응답 완료 시 시간 계산 및 표시
                                     const responseTime = Date.now() - this.requestStartTime;
                                     this.displayResponseTime(responseTime, data.response_time);
+                                    
+                                    // 음성 입력으로부터 온 요청인 경우 자동으로 TTS 재생
+                                    if (this.isFromVoiceInput && this.ttsSupported && this.currentAiMessage) {
+                                        const messageElement = this.currentAiMessage.closest('.message');
+                                        const text = this.currentAiMessage.textContent;
+                                        if (text.trim()) {
+                                            setTimeout(() => {
+                                                this.speakText(text, messageElement);
+                                            }, 500); // 0.5초 후 음성 재생
+                                        }
+                                    }
+                                    
+                                    // 플래그 리셋
+                                    this.isFromVoiceInput = false;
                                     return;
                                 } else if (data.type === 'error') {
                                     // 오류 발생 시에도 응답 시간 표시
@@ -814,6 +869,24 @@
                 contentDiv.className = 'message-content';
                 contentDiv.textContent = '';
                 
+                // TTS 컨트롤 추가 (음성 입력으로부터 온 요청이거나 TTS가 지원되는 경우)
+                const ttsControls = document.createElement('div');
+                ttsControls.className = 'tts-controls';
+                
+                if (this.ttsSupported) {
+                    const ttsButton = document.createElement('button');
+                    ttsButton.className = 'tts-button';
+                    ttsButton.textContent = '🔊';
+                    ttsButton.title = '음성으로 듣기';
+                    ttsButton.onclick = () => this.toggleTTS(messageDiv);
+                    
+                    const ttsStatus = document.createElement('span');
+                    ttsStatus.className = 'tts-status';
+                    
+                    ttsControls.appendChild(ttsButton);
+                    ttsControls.appendChild(ttsStatus);
+                }
+                
                 // 응답 시간 표시 요소 추가
                 const responseTimeDiv = document.createElement('div');
                 responseTimeDiv.className = 'response-time';
@@ -821,6 +894,9 @@
                 
                 contentWrapper.appendChild(modelInfo);
                 contentWrapper.appendChild(contentDiv);
+                if (this.ttsSupported) {
+                    contentWrapper.appendChild(ttsControls);
+                }
                 contentWrapper.appendChild(responseTimeDiv);
                 
                 messageDiv.appendChild(avatar);
@@ -901,6 +977,101 @@
                     this.currentResponseTimeElement.textContent = `⏱️ 응답 시간: ${timeInSeconds}초 (${responseTime.toFixed(0)}ms)`;
                     
                     console.log(`⏱️ 응답 시간 - 클라이언트: ${clientTime}ms, 서버: ${serverTime}ms`);
+                }
+            }
+            
+            initTTS() {
+                // Web Speech API의 speechSynthesis 지원 확인
+                if ('speechSynthesis' in window) {
+                    this.ttsSupported = true;
+                    console.log('🔊 TTS 기능이 지원됩니다.');
+                } else {
+                    this.ttsSupported = false;
+                    console.warn('🔇 이 브라우저는 TTS 기능을 지원하지 않습니다.');
+                }
+            }
+            
+            speakText(text, messageElement) {
+                if (!this.ttsSupported || !text.trim()) return;
+                
+                // 기존 음성 중지
+                this.stopTTS();
+                
+                // 새로운 음성 생성
+                this.currentUtterance = new SpeechSynthesisUtterance(text);
+                this.currentUtterance.lang = 'ko-KR'; // 한국어 설정
+                this.currentUtterance.rate = 0.9; // 말하기 속도
+                this.currentUtterance.pitch = 1.0; // 음성 높낮이
+                this.currentUtterance.volume = 0.8; // 볼륨
+                
+                // TTS 컨트롤 버튼 찾기
+                const ttsButton = messageElement.querySelector('.tts-button');
+                const ttsStatus = messageElement.querySelector('.tts-status');
+                
+                // 음성 시작 이벤트
+                this.currentUtterance.onstart = () => {
+                    if (ttsButton) {
+                        ttsButton.textContent = '⏸️';
+                        ttsButton.classList.add('playing');
+                        ttsButton.title = '음성 중지';
+                    }
+                    if (ttsStatus) {
+                        ttsStatus.textContent = '🔊 음성 재생 중...';
+                    }
+                };
+                
+                // 음성 종료 이벤트
+                this.currentUtterance.onend = () => {
+                    if (ttsButton) {
+                        ttsButton.textContent = '🔊';
+                        ttsButton.classList.remove('playing');
+                        ttsButton.title = '음성으로 듣기';
+                    }
+                    if (ttsStatus) {
+                        ttsStatus.textContent = '';
+                    }
+                    this.currentUtterance = null;
+                };
+                
+                // 음성 오류 이벤트
+                this.currentUtterance.onerror = (event) => {
+                    console.error('TTS 오류:', event.error);
+                    if (ttsButton) {
+                        ttsButton.textContent = '🔊';
+                        ttsButton.classList.remove('playing');
+                    }
+                    if (ttsStatus) {
+                        ttsStatus.textContent = '❌ 음성 재생 오류';
+                        setTimeout(() => {
+                            ttsStatus.textContent = '';
+                        }, 3000);
+                    }
+                    this.currentUtterance = null;
+                };
+                
+                // 음성 재생 시작
+                speechSynthesis.speak(this.currentUtterance);
+            }
+            
+            stopTTS() {
+                if (speechSynthesis.speaking) {
+                    speechSynthesis.cancel();
+                }
+                this.currentUtterance = null;
+            }
+            
+            toggleTTS(messageElement) {
+                const contentElement = messageElement.querySelector('.message-content');
+                if (!contentElement) return;
+                
+                const text = contentElement.textContent;
+                
+                if (speechSynthesis.speaking && this.currentUtterance) {
+                    // 현재 재생 중이면 중지
+                    this.stopTTS();
+                } else {
+                    // 음성 재생 시작
+                    this.speakText(text, messageElement);
                 }
             }
             
